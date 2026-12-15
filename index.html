@@ -197,6 +197,7 @@ td.um{display:table-cell}
     <a href="#home" data-v="home">Home</a>
     <a href="#apps" data-v="apps">Practice Apps</a>
     <a href="#videos" data-v="videos">Video Library</a>
+    <a href="course/courses.html">Courses</a>
     <a href="#tools" data-v="tools" class="t-only">Teacher Tools</a>
     <a href="#results" data-v="results" class="t-only">Class Results</a>
     <a href="#guides" data-v="guides" class="t-only">Guides</a>
@@ -370,6 +371,7 @@ function viewHome(){
     ${role==='teacher'
       ? `<a class="door" href="#tools"><b>🧰 For Teachers</b><span>${esc(st.TeacherIntro||'')}</span><div class="go">Go to Teacher Tools →</div></a>`
       : `<a class="door" href="#videos"><b>🎬 Video Library</b><span>Watch lessons by subject and chapter</span><div class="go">Go to Video Library →</div></a>`}
+    <a class="door" href="course/courses.html"><b>📚 Online Courses</b><span>คอร์สออนไลน์ เรียนได้ทุกที่ ดูซ้ำได้ไม่จำกัด พร้อมแอปฝึกโจทย์</span><div class="go">Browse Courses →</div></a>
   </div>
   ${apps.length?`<h2>Practice Apps <a href="#apps">See all</a></h2><div class="grid">${apps.map(appCard).join('')}</div>`:''}
   ${vids.length?`<h2>Latest Videos <a href="#videos">See all</a></h2><div class="grid">${vids.map(vidCard).join('')}</div>`:''}`;
