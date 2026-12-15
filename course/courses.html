@@ -1,0 +1,78 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Courses | PrepStop</title>
+<link rel="stylesheet" href="shop.css">
+</head>
+<body>
+<nav id="nav"></nav>
+<main class="wrap" id="app"><div class="loading">กำลังโหลดคอร์ส…</div></main>
+
+<script src="shop.js"></script>
+<script>
+const app = document.getElementById('app');
+let DATA = null;
+
+function chapterList(outline) {
+  let html = '', last = null;
+  outline.forEach((l, i) => {
+    if (l.chapter !== last) { html += '<div class="chapter">' + esc(l.chapter) + '</div>'; last = l.chapter; }
+    const free = l.isFree && l.videoId;
+    html += '<div class="lesson' + (free ? ' click' : '') + '"' + (free ? ' onclick="playFree(' + i + ')"' : '') + '>' +
+      '<span>' + (free ? '▶️' : '🔒') + '</span><span class="t">' + esc(l.title) + '</span>' +
+      (free ? '<span class="tag">ดูฟรี</span>' : '') + '</div>';
+  });
+  return html;
+}
+
+function renderList() {
+  document.title = 'Courses | PrepStop';
+  if (!DATA.courses.length) { app.innerHTML = '<div class="card center muted">ยังไม่มีคอร์สเปิดขาย</div>'; return; }
+  app.innerHTML = '<h1>คอร์สออนไลน์</h1><p class="muted">เรียนได้ทุกที่ ทุกเวลา ดูซ้ำได้ไม่จำกัด</p>' +
+    DATA.courses.map(c =>
+      '<div class="card">' +
+      (c.coverUrl ? '<img class="cover" src="' + esc(c.coverUrl) + '" alt="">' : '') +
+      '<h2>' + esc(c.title) + '</h2><div class="muted">' + esc(c.subtitle) + '</div>' +
+      '<div class="small muted">' + c.outline.length + ' บทเรียน</div>' +
+      '<div class="row" style="align-items:center;justify-content:space-between">' +
+      '<span class="price">' + money(c.price) + ' บาท</span>' +
+      '<a class="btn" href="?id=' + encodeURIComponent(c.courseId) + '">ดูรายละเอียด</a></div></div>'
+    ).join('');
+}
+
+function renderDetail(c) {
+  document.title = c.title + ' | PrepStop';
+  app.innerHTML =
+    '<a href="courses.html" class="small">← คอร์สทั้งหมด</a>' +
+    '<h1>' + esc(c.title) + '</h1><div class="muted">' + esc(c.subtitle) + '</div>' +
+    (c.previewId ? ytEmbed(c.previewId) : (c.coverUrl ? '<img class="cover" src="' + esc(c.coverUrl) + '" alt="">' : '')) +
+    '<div id="freePlayer"></div>' +
+    '<div class="card"><div class="price">' + money(c.price) + ' บาท</div>' +
+    '<div class="small muted">จ่ายครั้งเดียว ผ่าน QR พร้อมเพย์</div><br>' +
+    '<a class="btn full" href="checkout.html?course=' + encodeURIComponent(c.courseId) + '">สมัครเรียน</a></div>' +
+    '<div class="card"><h2 style="margin-top:0">รายละเอียดคอร์ส</h2><div style="white-space:pre-line">' + esc(c.description) + '</div></div>' +
+    '<div class="card"><h2 style="margin-top:0">บทเรียน (' + c.outline.length + ')</h2>' + chapterList(c.outline) + '</div>' +
+    '<a class="btn full" href="checkout.html?course=' + encodeURIComponent(c.courseId) + '">สมัครเรียน ' + money(c.price) + ' บาท</a>' +
+    (DATA.contact ? '<p class="center small muted">มีคำถาม ติดต่อ ' + esc(DATA.contact) + '</p>' : '');
+  window.CURRENT = c;
+}
+
+function playFree(i) {
+  const l = window.CURRENT.outline[i];
+  document.getElementById('freePlayer').innerHTML = '<div class="card"><b>▶️ ' + esc(l.title) + '</b>' + ytEmbed(l.videoId) + '</div>';
+  document.getElementById('freePlayer').scrollIntoView({ behavior: 'smooth' });
+}
+
+(async () => {
+  try {
+    DATA = await api('listCourses');
+    const id = qs('id');
+    const c = id && DATA.courses.find(x => x.courseId === id);
+    c ? renderDetail(c) : renderList();
+  } catch (e) { showError(app, e); }
+})();
+</script>
+</body>
+</html>
