@@ -1,0 +1,118 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>My Course | PrepStop</title>
+<link rel="stylesheet" href="shop.css">
+</head>
+<body>
+<nav id="nav"></nav>
+<main class="wrap" id="app"><div class="loading">กำลังโหลด…</div></main>
+
+<script src="shop.js"></script>
+<script>
+const app = document.getElementById('app');
+const KEY = 'ps_login';
+let ME = null, COURSE = null, CUR = -1;
+
+/* ---------- เข้าสู่ระบบ ---------- */
+function renderLogin(msg) {
+  app.innerHTML = '<h1>My Course</h1><div class="card"><form id="f">' +
+    '<label>อีเมลที่ใช้สมัคร</label><input type="email" id="email" required autocomplete="email">' +
+    '<label>รหัสเข้าเรียน 6 หลัก (ในอีเมล)</label><input type="tel" id="code" required inputmode="numeric" maxlength="6">' +
+    '<div id="err">' + (msg ? '<div class="ok">' + esc(msg) + '</div>' : '') + '</div><br>' +
+    '<button class="full" id="go">เข้าเรียน</button></form>' +
+    '<p class="center small"><a href="#" id="forgot">ลืมรหัส / ขอรหัสใหม่</a></p></div>' +
+    '<p class="center small muted">ยังไม่ได้สมัคร? <a href="courses.html">ดูคอร์สทั้งหมด</a></p>';
+  document.getElementById('f').onsubmit = async ev => {
+    ev.preventDefault();
+    const btn = document.getElementById('go');
+    busy(btn, true);
+    const cred = { email: document.getElementById('email').value.trim(), code: document.getElementById('code').value.trim() };
+    try { await load(cred); store(KEY, cred); }
+    catch (e) { showError(document.getElementById('err'), e); busy(btn, false); }
+  };
+  document.getElementById('forgot').onclick = async ev => {
+    ev.preventDefault();
+    const email = document.getElementById('email').value.trim();
+    const err = document.getElementById('err');
+    if (!email) { err.innerHTML = '<div class="alert">กรอกอีเมลก่อน แล้วกด "ขอรหัสใหม่" อีกครั้ง</div>'; return; }
+    try { const r = await api('requestCode', { email }); err.innerHTML = '<div class="ok">' + esc(r.msg) + '</div>'; }
+    catch (e) { showError(err, e); }
+  };
+}
+
+async function load(cred) {
+  const r = await api('login', cred);
+  ME = Object.assign({}, r, { code: cred.code });
+  if (!r.courses.length) { app.innerHTML = '<div class="card center">ยังไม่มีคอร์สในบัญชีนี้ <a href="courses.html">ดูคอร์ส</a></div>'; return; }
+  COURSE = r.courses[0];
+  CUR = -1;
+  renderCourse();
+}
+
+/* ---------- หน้าเรียน ---------- */
+function renderCourse() {
+  const L = COURSE.lessons, done = L.filter(l => l.done).length, pct = L.length ? Math.round(done / L.length * 100) : 0;
+  let picker = '';
+  if (ME.courses.length > 1) {
+    picker = '<div class="tabs">' + ME.courses.map((c, i) =>
+      '<button class="' + (c === COURSE ? 'on' : '') + '" onclick="pickCourse(' + i + ')">' + esc(c.title) + '</button>').join('') + '</div>';
+  }
+  let list = '', last = null;
+  L.forEach((l, i) => {
+    if (l.chapter !== last) { list += '<div class="chapter">' + esc(l.chapter) + '</div>'; last = l.chapter; }
+    list += '<div class="lesson click' + (i === CUR ? ' active' : '') + '" onclick="openLesson(' + i + ')">' +
+      '<span class="check' + (l.done ? ' done' : '') + '">' + (l.done ? '✓' : '') + '</span>' +
+      '<span class="t">' + esc(l.title) + '</span>' + (l.videoId ? '' : '<span class="tag">เร็ว ๆ นี้</span>') + '</div>';
+  });
+  app.innerHTML = picker +
+    '<div class="small muted">สวัสดี ' + esc(ME.name) + ' · <a href="#" onclick="logout();return false">ออกจากระบบ</a></div>' +
+    '<h1>' + esc(COURSE.title) + '</h1>' +
+    '<div class="bar"><div style="width:' + pct + '%"></div></div><div class="small muted">เรียนจบ ' + done + '/' + L.length + ' บท (' + pct + '%)</div>' +
+    '<div id="player"></div><div class="card">' + list + '</div>';
+  if (CUR >= 0) renderPlayer();
+}
+
+function renderPlayer() {
+  const l = COURSE.lessons[CUR];
+  const btns = [];
+  if (l.pdfUrl) btns.push('<a class="btn ghost" target="_blank" rel="noopener" href="' + esc(l.pdfUrl) + '">📄 ชีท PDF</a>');
+  if (l.appUrl) btns.push('<a class="btn ghost" target="_blank" rel="noopener" href="' + esc(l.appUrl) + '">✏️ ฝึกโจทย์ในแอป</a>');
+  btns.push('<button onclick="toggleDone()" id="doneBtn">' + (l.done ? '✓ เรียนจบแล้ว (กดเพื่อยกเลิก)' : 'ทำเครื่องหมายว่าเรียนจบ') + '</button>');
+  if (CUR < COURSE.lessons.length - 1) btns.push('<button class="ghost" onclick="openLesson(' + (CUR + 1) + ')">บทถัดไป →</button>');
+  document.getElementById('player').innerHTML = '<div class="card"><div class="muted small">' + esc(l.chapter) + '</div><h2 style="margin:.2em 0">' + esc(l.title) + '</h2>' +
+    (l.videoId ? ytEmbed(l.videoId) : '<div class="ok">คลิปบทนี้กำลังจะมาเร็ว ๆ นี้</div>') +
+    '<div class="row">' + btns.join('') + '</div></div>';
+}
+
+function openLesson(i) {
+  CUR = i;
+  renderCourse();
+  document.getElementById('player').scrollIntoView({ behavior: 'smooth' });
+}
+
+function pickCourse(i) { COURSE = ME.courses[i]; CUR = -1; renderCourse(); }
+
+async function toggleDone() {
+  const l = COURSE.lessons[CUR], btn = document.getElementById('doneBtn');
+  busy(btn, true, 'กำลังบันทึก…');
+  try {
+    await api('markDone', { email: ME.email, code: ME.code, lessonId: l.lessonId, done: !l.done });
+    l.done = !l.done;
+    renderCourse();
+  } catch (e) { busy(btn, false); alert(e.message); }
+}
+
+function logout() { store(KEY, null); ME = null; renderLogin(); }
+
+(async () => {
+  const cred = store(KEY);
+  if (!cred) { renderLogin(); return; }
+  try { await load(cred); }
+  catch (e) { store(KEY, null); renderLogin(); showError(document.getElementById('err'), e); }
+})();
+</script>
+</body>
+</html>
