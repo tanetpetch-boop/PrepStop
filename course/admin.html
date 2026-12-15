@@ -1,0 +1,103 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<title>Admin | PrepStop Courses</title>
+<link rel="stylesheet" href="shop.css">
+</head>
+<body>
+<nav id="nav"></nav>
+<main class="wrap" id="app"></main>
+
+<script src="shop.js"></script>
+<script>
+const app = document.getElementById('app');
+const TABS = [
+  ['pending', 'รอตรวจสลิป'],
+  ['awaiting_slip', 'ยังไม่แนบสลิป'],
+  ['approved', 'อนุมัติแล้ว'],
+  ['rejected', 'ปฏิเสธ']
+];
+let PW = sessionStorage.getItem('ps_admin') || '';
+let STATUS = 'pending';
+let ORDERS = [];
+
+function renderLogin(err) {
+  app.innerHTML = '<h1>Admin</h1><div class="card"><form id="f"><label>รหัส Admin</label>' +
+    '<input type="password" id="pw" required><div id="err"></div><br><button class="full">เข้าสู่ระบบ</button></form></div>';
+  if (err) showError(document.getElementById('err'), err);
+  document.getElementById('f').onsubmit = ev => {
+    ev.preventDefault();
+    PW = document.getElementById('pw').value;
+    load();
+  };
+}
+
+async function load() {
+  app.innerHTML = '<div class="loading">กำลังโหลด…</div>';
+  try {
+    const r = await api('adminList', { password: PW, status: STATUS });
+    sessionStorage.setItem('ps_admin', PW);
+    ORDERS = r.orders;
+    render(r.counts || {});
+  } catch (e) {
+    sessionStorage.removeItem('ps_admin');
+    renderLogin(e);
+  }
+}
+
+function render(counts) {
+  const tabs = '<div class="tabs">' + TABS.map(([k, label]) =>
+    '<button class="' + (k === STATUS ? 'on' : '') + '" onclick="STATUS=\'' + k + '\';load()">' + label +
+    (counts[k] ? ' (' + counts[k] + ')' : '') + '</button>').join('') + '</div>';
+  const cards = ORDERS.length ? ORDERS.map((o, i) => {
+    const actions = (o.status === 'pending' || o.status === 'awaiting_slip')
+      ? '<div class="row">' +
+        (o.hasSlip ? '<button class="ghost" onclick="viewSlip(' + i + ')">ดูสลิป</button>' : '') +
+        '<button onclick="approve(' + i + ')">✅ อนุมัติ</button>' +
+        '<button class="danger" onclick="reject(' + i + ')">❌ ปฏิเสธ</button></div>'
+      : (o.hasSlip ? '<div class="row"><button class="ghost" onclick="viewSlip(' + i + ')">ดูสลิป</button></div>' : '');
+    return '<div class="card" id="o' + i + '">' +
+      '<div style="display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap">' +
+      '<div><b>' + esc(o.name) + '</b><div class="small muted">' + esc(o.email) + (o.line ? ' · LINE: ' + esc(o.line) : '') + '</div></div>' +
+      '<div class="price" style="font-size:1.4rem">' + Number(o.amount).toFixed(2) + '</div></div>' +
+      '<div class="small muted">' + esc(o.courseTitle) + ' · ' + esc(o.orderId) + ' · ' + esc(o.createdAt) +
+      (o.decidedAt ? ' · ตัดสิน ' + esc(o.decidedAt) : '') + '</div>' +
+      (o.note ? '<div class="small">หมายเหตุ: ' + esc(o.note) + '</div>' : '') +
+      '<div id="slip' + i + '"></div>' + actions + '<div id="err' + i + '"></div></div>';
+  }).join('') : '<div class="card center muted">ไม่มีรายการ</div>';
+  app.innerHTML = '<h1>Admin</h1><div class="small muted">เทียบยอดในสลิปกับยอดในแอปธนาคาร (ตรงทุกสตางค์) ก่อนกดอนุมัติ · ' +
+    '<a href="#" onclick="load();return false">รีเฟรช</a> · <a href="#" onclick="sessionStorage.removeItem(\'ps_admin\');renderLogin();return false">ออกจากระบบ</a></div>' +
+    tabs + cards;
+}
+
+async function viewSlip(i) {
+  const box = document.getElementById('slip' + i);
+  box.innerHTML = '<div class="small muted">กำลังโหลดสลิป…</div>';
+  try {
+    const r = await api('adminSlip', { password: PW, orderId: ORDERS[i].orderId });
+    box.innerHTML = '<img class="slip" src="' + r.image + '" alt="slip">';
+  } catch (e) { showError(box, e); }
+}
+
+async function approve(i) {
+  const o = ORDERS[i];
+  if (!confirm('อนุมัติ ' + o.name + ' ยอด ' + Number(o.amount).toFixed(2) + ' บาท?\nระบบจะส่งรหัสเข้าเรียนไปที่ ' + o.email)) return;
+  try { await api('adminApprove', { password: PW, orderId: o.orderId }); load(); }
+  catch (e) { showError(document.getElementById('err' + i), e); }
+}
+
+async function reject(i) {
+  const o = ORDERS[i];
+  const reason = prompt('เหตุผลที่ปฏิเสธ (จะส่งให้ผู้ซื้อทางอีเมล)', 'ยอดเงินในสลิปไม่ตรง / ไม่พบรายการโอน');
+  if (reason === null) return;
+  try { await api('adminReject', { password: PW, orderId: o.orderId, reason }); load(); }
+  catch (e) { showError(document.getElementById('err' + i), e); }
+}
+
+PW ? load() : renderLogin();
+</script>
+</body>
+</html>
